@@ -108,7 +108,6 @@ button{font:inherit;color:inherit}
 .file-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .file-h .nm{font-family:var(--mono);font-weight:600;font-size:13.5px}
 .file-h .sz{font-size:12px;color:var(--muted);margin-right:auto}
-.no-dl .dl-btn{display:none}
 .cols{font-size:12.5px;color:var(--muted);font-family:var(--mono);overflow-wrap:anywhere}
 details summary{cursor:pointer;font-size:13px;color:var(--accent);width:fit-content}
 .tbl{overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:8px;margin-top:8px}
@@ -212,6 +211,15 @@ pre.sol{margin:8px 0 0;padding:12px;background:var(--code-bg);border:1px solid v
 .qs{display:grid;gap:12px}.q .lex{grid-column:2/4;margin:0}.q.ok .mark{color:var(--good)}.q.no .mark{color:var(--bad)}
 .tut .sect{margin:10px 0 6px}
 .q details.lex{grid-column:2/4;font-size:13px}.q details.lex summary{cursor:pointer;color:var(--muted)}.q details.lex pre.sol{margin:6px 0}
+
+.rp-back{position:fixed;inset:0;background:rgba(10,14,24,.5);display:grid;place-items:center;z-index:50;padding:16px}
+.rp{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;max-width:440px;width:100%;max-height:90vh;overflow:auto}
+.rp h3{margin:0 0 6px;font-size:17px}.rp-list{display:grid;gap:6px;margin:0 0 10px}
+.rp-it{display:flex;align-items:center;gap:10px;font:inherit;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}
+.rp-it.on{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,var(--bg))}
+.rp-it .bx{width:18px;height:18px;border:1.5px solid var(--muted);border-radius:4px;display:grid;place-items:center;font-size:12px;flex:none}.rp-it.on .bx{border-color:var(--bad);color:var(--bad)}
+.rp-it .rl{flex:1;font-size:13.5px}.rp-it .rc{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.strow{margin:8px 0 2px}.resetrow{margin-top:14px}
 </style>
 </head>
 <body>
@@ -326,6 +334,29 @@ function genM03(r){
     {name:'riders.csv',cols:['rider_id','rider_name','region'],rows:riders.map(x=>[x.id,x.name,x.region])}],
     truth:{q1:dv.length,q2:late.length,q3:round(100*(dv.length-late.length)/dv.length),q4:argmax(avg),q5:round(mean(late.filter(d=>d.region==='Visayas').map(d=>d.delay)))},
     opts:{q4:RG},valid:()=>uniqueTop(avg)};
+}
+
+/* ---------- M13 Retail / Excel lookup ---------- */
+function genM13(r){
+  const NM=['Bigas 5kg','Kape 3in1','Sabon','Shampoo','Lotion','Earphones','Powerbank','Keyboard','Mouse','Electric Fan','Kawali','Plantsa','Toyo','Mantika','Asukal','Gatas','Sardinas','Noodles','Tuwalya','Unan','Lampshade','Webcam','Flash Drive','Rice Cooker'];
+  const CT=['Grocery','Grocery','Beauty','Beauty','Beauty','Electronics','Electronics','Electronics','Electronics','Home','Home','Home','Grocery','Grocery','Grocery','Grocery','Grocery','Grocery','Home','Home','Home','Electronics','Electronics','Home'];
+  const rng_={Grocery:[40,320],Beauty:[80,420],Electronics:[250,1800],Home:[150,1200]};
+  const prods=NM.map((n,i)=>{const g=rng_[CT[i]];return {sku:'SKU-'+String(i+1).padStart(3,'0'),name:n,cat:CT[i],price:ri(r,g[0],g[1])};});
+  const tiers=[[0,1],[1000,2],[3000,3],[5000,5]],rate=s=>{let x=1;for(const t of tiers)if(s>=t[0])x=t[1];return x;};
+  const ord=[],O=[];
+  for(let i=0;i<420;i++){
+    const ghost=r()<.07,p=pick(r,prods),sku=ghost?'SKU-'+(900+ri(r,1,40)):p.sku,qty=ri(r,1,12);
+    O.push([ 'ORD-'+(7001+i), r()<.08?(r()<.5?sku+' ':' '+sku):sku, qty]);
+    ord.push({ghost,p:ghost?null:p,qty,sales:ghost?0:qty*p.price});
+  }
+  const f=ord.filter(x=>!x.ghost),cs={};f.forEach(x=>{cs[x.p.cat]=(cs[x.p.cat]||0)+x.sales;});
+  const comm=sum(f.map(x=>x.sales*rate(x.sales)/100));
+  return {files:[
+    {name:'orders.csv',cols:['order_id','sku','qty'],rows:O},
+    {name:'price_list.csv',cols:['sku','product_name','category','price'],rows:prods.map(p=>[p.sku,p.name,p.cat,p.price])},
+    {name:'commission_tiers.csv',cols:['min_sales','rate_pct'],rows:tiers}],
+    truth:{q1:ord.filter(x=>x.ghost).length,q2:sum(f.map(x=>x.sales)),q3:argmax(cs),q4:round(comm),q5:f.filter(x=>rate(x.sales)===5).length},
+    opts:{q3:['Grocery','Beauty','Electronics','Home']},valid:()=>uniqueTop(cs)&&f.filter(x=>rate(x.sales)===5).length>=8&&ord.filter(x=>x.ghost).length>=10};
 }
 
 /* ---------- M04 Bank / SQL ---------- */
@@ -548,7 +579,7 @@ function genM12(r){
     opts:{q3:br.map(b=>b[1])},valid:()=>declined>=3&&declined<=9&&uniqueTop(low,-1)};
 }
 
-const GENS={M01:genM01,M02:genM02,M03:genM03,M04:genM04,M05:genM05,M06:genM06,M07:genM07,M08:genM08,M09:genM09,M10:genM10,M11:genM11,M12:genM12};
+const GENS={M01:genM01,M02:genM02,M03:genM03,M04:genM04,M05:genM05,M06:genM06,M07:genM07,M08:genM08,M09:genM09,M10:genM10,M11:genM11,M12:genM12,M13:genM13};
 function hashSeed(seed,id,k){let h=2166136261>>>0;const s=seed+'|'+id+'|'+k;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}return h;}
 function buildData(id,seed){
   if(id[0]==='R')return getRetail(seed)[id];
@@ -631,6 +662,26 @@ const MISSIONS=[
  real:`Ang pagsasama ng dalawang table sa pamamagitan ng ID ay ang pinakamadalas na gawain ng analyst. Sa Excel ito ay lookup, sa SQL ay JOIN, at sa Power BI ay relationship. Pare-pareho ang konsepto, iba lang ang tool.`,
  concepts:['Lookup / JOIN','Missing values','Date arithmetic','Dimension table (riders)'],
  approach:[`TRIM ang rider_id, tapos XLOOKUP ng region mula sa riders.`,`Delay = delivered − promised, para lang sa may delivered_date.`,`Late = delay > 0; on-time rate = (delivered − late) ÷ delivered.`,`Average delay per region: pivot o AVERAGEIFS.`,`Q5: AVERAGEIFS(delay, region,"Visayas", delay,">0").`]},
+
+{id:'M13',day:16,lvl:'excel',tool:'excel',ind:'Retail',co:'Bayanihan Mart',title:'Presyo at komisyon: lookup',from:'Ate Joy Aquino',role:'Store Operations Manager',pri:'Normal',xp:130,ticket:'DA-1085',
+ brief:[
+  `Tatlong file ang hawak mo: ang **orders** (SKU at qty lang), ang **price_list** (presyo ng bawat SKU), at ang **commission_tiers** (porsyentong komisyon ayon sa laki ng benta ng isang order).`,
+  `Ang [[sales]] ng isang order ay [[qty × price]]. Kailangan mong **i-lookup** ang presyo mula sa price_list. Ang ilang SKU sa orders ay may extra space, at ang ilan ay **wala na sa price_list** (discontinued). Ang mga ito ay **hindi** kasama sa benta at komisyon.`,
+  `Ang [[rate_pct]] ay nakadepende sa laki ng benta ng isang order: ang rate ng pinakamataas na [[min_sales]] na hindi lumalampas sa benta ng order na iyon. Halimbawa, ang benta na 3,400 ay nasa tier na min_sales = 3000.`],
+ tools:['XLOOKUP / VLOOKUP','Exact match','Approximate match','TRIM','IFERROR','SUMIFS','Pivot Table'],
+ qs:[
+  {id:'q1',label:'Ilang order ang may SKU na wala sa price_list (matapos mag-TRIM)?',kind:'num',tol:0},
+  {id:'q2',label:'Kabuuang sales ng mga order na may presyo',kind:'num',tol:1,unit:'₱'},
+  {id:'q3',label:'Aling category ang may pinakamalaking sales?',kind:'text'},
+  {id:'q4',label:'Kabuuang komisyon (sales × rate_pct ÷ 100, kada order) para sa lahat ng order na may presyo',kind:'num',tol:1,unit:'₱'},
+  {id:'q5',label:'Ilang order ang nasa 5% tier?',kind:'num',tol:0}],
+ hints:[
+  `Presyo: [[=XLOOKUP(TRIM(B2),price_list!A:A,price_list!D:D,"HINDI HANAP")]]. Ang pang-apat na argumento ang lalabas kapag walang nakita. Sa VLOOKUP: [[=IFERROR(VLOOKUP(TRIM(B2),price_list!A:D,4,FALSE),"HINDI HANAP")]].`,
+  `Category ay [[=XLOOKUP(TRIM(B2),price_list!A:A,price_list!C:C)]]. Ang sales ay qty × presyo, para lang sa mga nakita.`,
+  `Rate (approximate match): [[=XLOOKUP(E2,commission_tiers!A:A,commission_tiers!B:B,0,-1)]] o [[=VLOOKUP(E2,commission_tiers!A:B,2,TRUE)]]. Dapat **nakaayos mula maliit hanggang malaki** ang min_sales. Komisyon = sales × rate ÷ 100.`],
+ real:`Lookup ang pinakamadalas na formula sa Excel ng mga analyst. May dalawang uri: **exact match** (hanapin ang eksaktong SKU o ID) at **approximate match** (hanapin kung aling tier o bracket ang pasok ang isang numero, tulad ng komisyon, tax bracket o discount tier). Ang unang bagay na masisira nito ay ang extra space, kaya TRIM muna.`,
+ concepts:['Exact match lookup','Approximate match (tiers)','#N/A at if_not_found','Data cleaning bago mag-lookup'],
+ approach:[`TRIM ang SKU, tapos XLOOKUP ng presyo. Ang walang nakita ay Q1.`,`Sales = qty × presyo (para lang sa nakita).`,`Category lookup, tapos pivot o SUMIFS para sa Q3.`,`Rate: approximate match sa commission_tiers.`,`Komisyon = sales × rate ÷ 100, i-sum. Q5 ay bilang ng order na may rate 5.`]},
 
 {id:'M04',day:21,lvl:'sql',tool:'sql',ind:'Bangko',co:'PesoWise Bank',title:'Sino ang aktibong depositor?',from:'Ms. Trina Lim',role:'Head of Deposits',pri:'Mataas',xp:150,ticket:'DA-1102',
  brief:[
@@ -838,20 +889,23 @@ const RETAIL_MISSIONS=[
  brief:[
   `Welcome sa Bayanihan Mart, isang chain ng 12 tindahan sa buong bansa. Ako si Ate Joy. Ikaw ang bago naming analyst, kaya ikaw ang bahala sa data namin mula ngayon.`,
   `Unang trabaho: nag-export ang IT ng benta mula **Oktubre 1 hanggang Disyembre 15, 2026**, pero **magulo** ang file. Iba-iba ang pagkakasulat ng pangalan ng branch, may presyong may "PHP" sa unahan, at may mga linyang dalawang beses nakalagay. Ang **net sales** ng bawat linya ay [[qty × unit_price × (1 − discount_pct / 100)]].`,
+  `May pangalawang file din: ang [[branch_info.csv]] na may **region** at format ng bawat branch. Kailangan mo itong i-**lookup** para malaman kung aling region ang bawat linya ng benta.`,
   `**Itabi ang total mo.** Sa susunod na kabanata, ikukumpara natin ito sa database para makita kung tugma.`],
- tools:['Remove Duplicates','TRIM','PROPER','SUBSTITUTE','VALUE','Pivot Table','SUMIFS'],
+ tools:['Remove Duplicates','TRIM','PROPER','SUBSTITUTE','VALUE','Pivot Table','SUMIFS','XLOOKUP / VLOOKUP'],
  qs:[
   {id:'q1',label:'Ilang order line ang natira matapos tanggalin ang mga duplicate?',kind:'num',tol:0},
   {id:'q2',label:'Kabuuang net sales ng lahat ng natirang linya',kind:'num',tol:1,unit:'₱'},
   {id:'q3',label:'Aling branch ang may pinakamalaking net sales?',kind:'text'},
-  {id:'q4',label:'Net sales ng kategoryang Electronics sa branch ng Makati',kind:'num',tol:1,unit:'₱'}],
+  {id:'q4',label:'Net sales ng kategoryang Electronics sa branch ng Makati',kind:'num',tol:1,unit:'₱'},
+  {id:'q5',label:'Net sales ng mga branch sa region ng Visayas (kunin ang region mula sa branch_info.csv gamit ang XLOOKUP o VLOOKUP)',kind:'num',tol:1,unit:'₱'}],
  hints:[
   `Una, [[Data → Remove Duplicates]] sa lahat ng column. Dapat ay buong row ang duplicate.`,
   `Ang "Makati", "makati" at " MAKATI " ay iisang branch pero magkakahiwalay sa pivot. Helper column: [[=PROPER(TRIM(C2))]]. Pansinin na ang "Cagayan de Oro" ay may maliit na "de", kaya ayusin ito kung kailangan.`,
-  `Presyo: [[=IF(ISNUMBER(G2),G2,VALUE(SUBSTITUTE(SUBSTITUTE(G2,"PHP",""),",","")))]]. Net = qty × presyo × (1 − disc/100). I-pivot ang net by branch.`],
+  `Presyo: [[=IF(ISNUMBER(G2),G2,VALUE(SUBSTITUTE(SUBSTITUTE(G2,"PHP",""),",","")))]]. Net = qty × presyo × (1 − disc/100). I-pivot ang net by branch.`,
+  `Q5: helper column para sa region. Ilagay ang branch_info bilang ibang sheet, tapos [[=XLOOKUP(TRIM(C2),branch_info!A:A,branch_info!B:B)]] o [[=VLOOKUP(TRIM(C2),branch_info!A:B,2,FALSE)]]. Kung may [[#N/A]], tingnan kung may natitirang extra space. Pagkatapos, SUMIFS ng net kung saan ang region ay Visayas.`],
  real:`Halos lahat ng export mula sa POS o ERP ay may duplicate, extra space at magkakaibang format. Ang paglilinis ang pinakamalaking bahagi ng trabaho ng analyst. Ang total na nakuha mo rito ay "source of truth" mo sa mga susunod na kabanata.`,
  concepts:['Data cleaning','Unique ID (line_id)','Helper column','Pivot table vs SUMIFS'],
- approach:[`Remove Duplicates sa buong table (ang [[line_id]] ay dapat unique).`,`Branch: [[=PROPER(TRIM(C2))]].`,`Presyo: gawing numero ang may "PHP".`,`Net: [[=F2*price*(1-H2/100)]], tapos i-pivot by branch.`,`Q4: [[=SUMIFS(net, category,"Electronics", branch_clean,"Makati")]].`]},
+ approach:[`Remove Duplicates sa buong table (ang [[line_id]] ay dapat unique).`,`Branch: [[=PROPER(TRIM(C2))]].`,`Presyo: gawing numero ang may "PHP".`,`Net: [[=F2*price*(1-H2/100)]], tapos i-pivot by branch.`,`Q4: [[=SUMIFS(net, category,"Electronics", branch_clean,"Makati")]].`,`Q5: lookup ng region mula sa branch_info, tapos SUMIFS ng net sa Visayas.`]},
 
 {id:'R2',story:'retail',lab:'KABANATA',no:2,tool:'sql',ind:'Retail',co:'Bayanihan Mart',title:'Tugma ba sa database?',from:'Ate Joy Aquino',role:'Store Operations Manager',pri:'Mataas',xp:200,ticket:'BM-102',
  brief:[
@@ -1033,21 +1087,24 @@ const PORTING_MISSIONS=[
   `Welcome sa **Tawag Cloud**, isang cloud phone provider para sa mga negosyo. Ako si Ate Rica, lead ng Porting team. Ang **number porting** ay ang paglilipat ng lumang numero ng customer mula sa **losing carrier** papunta sa amin, para hindi nila kailangang magpalit ng numero.`,
   `Bawat request ay dumadaan sa mga hakbang: **Submitted** (naipasa na ang LOA o Letter of Authorization), puwedeng **Rejected** ng losing carrier (mali ang account number, pangalan, o PIN), tapos **FOC Received** (Firm Order Commitment, ang petsang ipinangako ng carrier), at sa huli **Completed**. Puwede ring **Cancelled**.`,
   `Nag-export kami ng lahat ng request na naipasa mula **Disyembre 1 hanggang 15, 2026**. Magulo ito: may **dobleng request**, magkakaibang pagkakasulat ng carrier ("NORTHSTAR MOBILE", " Northstar Mobile "), at ang [[numbers]] ay listahan ng mga numerong pinaghihiwalay ng [[;]]. Ang [[first_attempt]] ay [[Rejected]] kung may reject na sa unang pasa.`,
+  `May listahan din ng mga carrier sa [[carriers_ref.csv]] kasama ang **carrier_type** (Wireless, Landline, VoIP). I-lookup ito para malaman ang type ng bawat request.`,
   `**Itabi ang numero mo.** Itutugma natin ito sa database sa susunod na kabanata.`],
- tools:['Remove Duplicates','TRIM','PROPER','LEN + SUBSTITUTE','COUNTIFS','AVERAGEIFS','Pivot Table'],
+ tools:['Remove Duplicates','TRIM','PROPER','LEN + SUBSTITUTE','COUNTIFS','AVERAGEIFS','Pivot Table','XLOOKUP / VLOOKUP'],
  qs:[
   {id:'q1',label:'Ilang request ang natira matapos tanggalin ang mga duplicate?',kind:'num',tol:0},
   {id:'q2',label:'Ilang numero ang kabuuang pinoproseso (bilangin ang lahat ng numero sa column na numbers)?',kind:'num',tol:0},
   {id:'q3',label:'Anong % ng mga request ang na-reject na sa unang pasa (first_attempt = Rejected)?',kind:'num',tol:.01,unit:'%'},
   {id:'q4',label:'Aling carrier ang may pinakamaraming request?',kind:'text'},
-  {id:'q5',label:'Average na bilang ng araw mula submitted hanggang completed (mga Completed lang)',kind:'num',tol:.01}],
+  {id:'q5',label:'Average na bilang ng araw mula submitted hanggang completed (mga Completed lang)',kind:'num',tol:.01},
+  {id:'q6',label:'Ilang request (matapos ang duplicate) ang mula sa mga carrier na may carrier_type na Wireless? (i-lookup mula sa carriers_ref.csv)',kind:'num',tol:0}],
  hints:[
   `Una, [[Data → Remove Duplicates]] sa lahat ng column. Tapos helper column para sa carrier: [[=PROPER(TRIM(C2))]]. Ang "BlueWave Wireless" ay magiging "Bluewave Wireless" pagkatapos ng PROPER, at ayos lang iyon.`,
   `Pagbilang ng numero sa isang cell: [[=LEN(E2)-LEN(SUBSTITUTE(E2,";",""))+1]]. Kabuuan ng helper column ang sagot sa Q2.`,
-  `Q3: [[=COUNTIF(F:F,"Rejected")/bilang ng request]]. Q5: helper [[=H2-D2]] (completed − submitted), tapos [[AVERAGEIFS]] kung saan ang status ay Completed.`],
+  `Q3: [[=COUNTIF(F:F,"Rejected")/bilang ng request]]. Q5: helper [[=H2-D2]] (completed − submitted), tapos [[AVERAGEIFS]] kung saan ang status ay Completed.`,
+  `Q6: helper column [[=XLOOKUP(TRIM(C2),carriers_ref!A:A,carriers_ref!B:B)]] (o VLOOKUP na may [[FALSE]] sa dulo), tapos [[COUNTIF(helper,"Wireless")]].`],
  real:`Ito ang pang-araw-araw na tanawin ng isang Porting Coordinator: listahan ng mga request, mga carrier na iba-iba ang kilos, at mga numerong kailangang bilangin nang tama. Ang first-attempt reject rate at ang average turnaround ang dalawang numerong sinusundan ng bawat porting team.`,
  concepts:['LOA at FOC','First-attempt reject rate','Turnaround time','Data cleaning'],
- approach:[`Remove Duplicates sa buong table.`,`Carrier: [[=PROPER(TRIM(C2))]] at i-pivot ang bilang.`,`Bilang ng numero: LEN − LEN(SUBSTITUTE) + 1, tapos SUM.`,`Reject rate = Rejected ÷ lahat ng request.`,`Turnaround: completed − submitted, AVERAGEIFS sa mga Completed.`]},
+ approach:[`Remove Duplicates sa buong table.`,`Carrier: [[=PROPER(TRIM(C2))]] at i-pivot ang bilang.`,`Bilang ng numero: LEN − LEN(SUBSTITUTE) + 1, tapos SUM.`,`Reject rate = Rejected ÷ lahat ng request.`,`Turnaround: completed − submitted, AVERAGEIFS sa mga Completed.`,`Q6: lookup ng carrier_type mula sa carriers_ref, bilangin ang Wireless.`]},
 
 {id:'P2',story:'porting',lab:'KABANATA',no:2,tool:'sql',ind:'Telecom · Porting',co:'Tawag Cloud',title:'Bakit tumatagal ang ports?',from:'Ate Rica Villanueva',role:'Porting Team Lead',pri:'Mataas',xp:220,ticket:'TC-302',
  brief:[
@@ -1129,21 +1186,24 @@ const LOGISTICS_MISSIONS=[
  brief:[
   `Welcome sa **Biyaheng Pinoy Express**, isang courier na may 8 hub sa Luzon, Visayas at Mindanao. Ako si Kuya Dodong. Ang reklamo ng mga customer: "late ang parcel ko." Wala pa akong numero para ipakita kung gaano ito kalala.`,
   `Nag-export ang system ng lahat ng parcel na naipadala mula **Disyembre 1 hanggang 15, 2026**. Magulo ito: may **dobleng parcel**, magkakaibang pagkakasulat ng hub (" MANILA HUB "), at ang [[fee]] ay minsan numero at minsan "PHP 1,250". Ang parcel ay **on-time** kung ang [[delivered_date]] ay hindi lampas sa [[promised_date]]. Blangko ang delivered_date kung hindi pa naihahatid.`,
+  `May [[hubs_ref.csv]] din na nagsasabi kung anong **region** ang bawat hub. I-lookup ito kapag kailangan mong magbilang ayon sa region.`,
   `**Itabi ang numero mo.** Itutugma natin ito sa database sa susunod.`],
- tools:['Remove Duplicates','TRIM','PROPER','SUBSTITUTE','VALUE','COUNTIFS','Pivot Table'],
+ tools:['Remove Duplicates','TRIM','PROPER','SUBSTITUTE','VALUE','COUNTIFS','Pivot Table','XLOOKUP / VLOOKUP'],
  qs:[
   {id:'q1',label:'Ilang parcel ang natira matapos tanggalin ang mga duplicate?',kind:'num',tol:0},
   {id:'q2',label:'Kabuuang fee ng lahat ng natirang parcel (₱)',kind:'num',tol:1,unit:'₱'},
   {id:'q3',label:'On-time % ng mga Delivered (delivered_date ≤ promised_date)',kind:'num',tol:.01,unit:'%'},
   {id:'q4',label:'Aling hub ang may pinakamaraming parcel?',kind:'text'},
-  {id:'q5',label:'Ilang Delivered na parcel ang late?',kind:'num',tol:0}],
+  {id:'q5',label:'Ilang Delivered na parcel ang late?',kind:'num',tol:0},
+  {id:'q6',label:'Ilang parcel (matapos ang duplicate) ang mula sa mga hub sa Mindanao? (i-lookup ang region mula sa hubs_ref.csv)',kind:'num',tol:0}],
  hints:[
   `[[Data → Remove Duplicates]] sa lahat ng column. Hub: [[=PROPER(TRIM(B2))]]. Ang "Cdo Hub" ay ang CDO Hub, kaya ayos lang.`,
   `Fee: [[=IF(ISNUMBER(G2),G2,VALUE(SUBSTITUTE(SUBSTITUTE(G2,"PHP",""),",","")))]]. Tapos SUM.`,
-  `Late: helper column [[=IF(AND(H2="Delivered",F2>E2),1,0)]]. Ang petsa na YYYY-MM-DD ay maihahambing kapag naging totoong petsa ang cell. On-time % = (Delivered − Late) ÷ Delivered.`],
+  `Late: helper column [[=IF(AND(H2="Delivered",F2>E2),1,0)]]. Ang petsa na YYYY-MM-DD ay maihahambing kapag naging totoong petsa ang cell. On-time % = (Delivered − Late) ÷ Delivered.`,
+  `Q6: region = [[=XLOOKUP(TRIM(B2),hubs_ref!A:A,hubs_ref!B:B)]]. Ang "Cdo Hub" at "CDO Hub" ay pareho para sa lookup dahil hindi nito tinitingnan ang laki ng letra. Bilangin ang Mindanao gamit ang [[COUNTIF]].`],
  real:`Ang on-time delivery rate ang pinakamahalagang numero ng isang courier. Pero bago iyon, kailangang tama ang bilang: walang duplicate at pare-pareho ang format ng fee at hub.`,
  concepts:['On-time delivery','Data cleaning','Helper column','Pivot table'],
- approach:[`Remove Duplicates.`,`Hub: PROPER(TRIM()).`,`Fee: gawing numero ang may "PHP".`,`Late: helper column na naghahambing ng delivered at promised.`,`On-time % = (Delivered − Late) ÷ Delivered.`]},
+ approach:[`Remove Duplicates.`,`Hub: PROPER(TRIM()).`,`Fee: gawing numero ang may "PHP".`,`Late: helper column na naghahambing ng delivered at promised.`,`On-time % = (Delivered − Late) ÷ Delivered.`,`Q6: lookup ng region mula sa hubs_ref, bilangin ang Mindanao.`]},
 
 {id:'L2',story:'logistics',lab:'KABANATA',no:2,tool:'sql',ind:'Logistics',co:'Biyaheng Pinoy Express',title:'Sino at saan ang nagpapa-late?',from:'Kuya Dodong Manalo',role:'Operations Manager',pri:'Mataas',xp:230,ticket:'BP-402',
  brief:[
@@ -1881,8 +1941,9 @@ function retailChapters(U,dr){
   const sB={};slice.forEach(l=>{sB[l.store]=(sB[l.store]||0)+l.net;});
   const eMk=sum(slice.filter(l=>l.cat==='Electronics'&&l.store==='Makati').map(l=>l.net));
   const slTot=sum(slice.map(l=>l.net));
-  out.R1={files:[{name:'sales_raw.csv',cols:['line_id','order_date','branch','category','product','qty','unit_price','discount_pct'],rows:raw}],
-    truth:{q1:slice.length,q2:round(slTot),q3:argmax(sB),q4:round(eMk)},opts:{q3:ST.map(s=>s[1])},valid:()=>uniqueTop(sB)};
+  const vsN=round(sum(slice.filter(l=>l.region==='Visayas').map(l=>l.net)));
+  out.R1={files:[{name:'sales_raw.csv',cols:['line_id','order_date','branch','category','product','qty','unit_price','discount_pct'],rows:raw},{name:'branch_info.csv',cols:['branch','region','format'],rows:ST.map(s=>[s[1],s[2],s[3]])}],
+    truth:{q1:slice.length,q2:round(slTot),q3:argmax(sB),q4:round(eMk),q5:vsN},opts:{q3:ST.map(s=>s[1])},valid:()=>uniqueTop(sB)};
   // ---- R2 SQL ----
   const l26=L.filter(l=>yr(l)==='2026'),m26=sum(l26.filter(l=>l.cust!==null).map(l=>l.net)),t26=sum(l26.map(l=>l.net));
   const cN={};l26.forEach(l=>{if(l.cust!==null)cN[l.cust]=(cN[l.cust]||0)+l.net;});
@@ -2064,8 +2125,9 @@ function portingChapters(U,dr){
   const nd=Math.round(raw.length*.03);for(let i=0;i<nd;i++)raw.splice(ri(dr,0,raw.length),0,raw[ri(dr,0,raw.length-1)].slice());
   const cc={};sl.forEach(q=>{cc[q.carrier]=(cc[q.carrier]||0)+1;});
   const doneS=sl.filter(q=>q.status==='Completed');
-  out.P1={files:[{name:'port_requests_raw.csv',cols:['request_id','customer_id','carrier','submitted_date','numbers','first_attempt','foc_date','completed_date','status'],rows:raw}],
-    truth:{q1:sl.length,q2:sum(sl.map(q=>q.n)),q3:round(100*sl.filter(q=>q.rj>0).length/sl.length),q4:argmax(cc),q5:round(mean(doneS.map(q=>q.days)))},
+  const cty={};U.carriers.forEach(c=>{cty[c.name]=c.type;});
+  out.P1={files:[{name:'port_requests_raw.csv',cols:['request_id','customer_id','carrier','submitted_date','numbers','first_attempt','foc_date','completed_date','status'],rows:raw},{name:'carriers_ref.csv',cols:['carrier','carrier_type'],rows:U.carriers.map(c=>[c.name,c.type])}],
+    truth:{q1:sl.length,q2:sum(sl.map(q=>q.n)),q3:round(100*sl.filter(q=>q.rj>0).length/sl.length),q4:argmax(cc),q5:round(mean(doneS.map(q=>q.days))),q6:sl.filter(q=>cty[q.carrier]==='Wireless').length},
     opts:{q4:U.carriers.map(c=>c.name)},valid:()=>uniqueTop(cc)&&doneS.length>=10};
   // SQL
   const rr={};U.rejRows.forEach(x=>{rr[x.reason]=(rr[x.reason]||0)+1;});
@@ -2137,8 +2199,9 @@ function logisticsChapters(U,dr){
   const nd=Math.round(raw.length*.03);for(let i=0;i<nd;i++)raw.splice(ri(dr,0,raw.length),0,raw[ri(dr,0,raw.length-1)].slice());
   const hc={};sl.forEach(q=>{hc[q.hub]=(hc[q.hub]||0)+1;});
   const dS=sl.filter(q=>q.status==='Delivered');
-  out.L1={files:[{name:'parcels_raw.csv',cols:['parcel_id','hub','service','ship_date','promised_date','delivered_date','fee','status'],rows:raw}],
-    truth:{q1:sl.length,q2:sum(sl.map(q=>q.fee)),q3:round(100*dS.filter(q=>!q.late).length/dS.length),q4:argmax(hc),q5:dS.filter(q=>q.late).length},opts:{q4:U.hubs.map(h=>h.name)},valid:()=>uniqueTop(hc)&&dS.length>=50};
+  const hreg={};U.hubs.forEach(h=>{hreg[h.name]=h.region;});
+  out.L1={files:[{name:'parcels_raw.csv',cols:['parcel_id','hub','service','ship_date','promised_date','delivered_date','fee','status'],rows:raw},{name:'hubs_ref.csv',cols:['hub','region'],rows:U.hubs.map(h=>[h.name,h.region])}],
+    truth:{q1:sl.length,q2:sum(sl.map(q=>q.fee)),q3:round(100*dS.filter(q=>!q.late).length/dS.length),q4:argmax(hc),q5:dS.filter(q=>q.late).length,q6:sl.filter(q=>hreg[q.hub]==='Mindanao').length},opts:{q4:U.hubs.map(h=>h.name)},valid:()=>uniqueTop(hc)&&dS.length>=50};
   const D=P.filter(q=>q.status==='Delivered');
   const lr={};P.filter(q=>q.late).forEach(q=>{lr[q.rider]=(lr[q.rider]||0)+1;});
   const bh=group(D,q=>q.hub),ot={};for(const h in bh)ot[h]=bh[h].filter(q=>!q.late).length/bh[h].length;
@@ -2544,6 +2607,11 @@ const PRODUCTS=[[1,'Sabon','Beauty',85],[2,'Shampoo','Beauty',240],[3,'Lotion','
 const CUSTOMERS=[[1,'Ana','Makati'],[2,'Ben','Cebu'],[3,'Carla','Cebu'],[4,'Dan','Davao'],[5,'Ella','Makati']];
 const ORDERS=[[101,1,1200],[102,2,450],[103,1,800],[104,3,2500],[105,2,1500],[106,5,300],[107,1,950],[108,3,700]];
 
+const LK_PROD=[['SKU-001','Bigas 5kg',280],['SKU-002','Kape 3in1',150],['SKU-003','Sabon',45],['SKU-004','Shampoo',240],['SKU-005','Powerbank',1250],['SKU-006','Keyboard',990]];
+const LK_ORD=[[1,'SKU-003',4],[2,'SKU-005',1],[3,' SKU-001',2],[4,'SKU-009',3],[5,'SKU-002 ',6],[6,'SKU-006',1],[7,'SKU-004',2],[8,'SKU-010',1]];
+const lkPrice=sku=>{const p=LK_PROD.find(x=>x[0]===String(sku).trim());return p?p[2]:null;};
+const TIERS=[[0,1],[1000,2],[3000,3],[5000,5]];
+const tierRate=v=>{let x=null;for(const t of TIERS)if(v>=t[0])x=t[1];return x;};
 const LESSONS=[
 /* ================= EXCEL ================= */
 {id:'LE1',tool:'excel',title:'Remove Duplicates',
@@ -2642,6 +2710,59 @@ const LESSONS=[
   {q:'Average na bilang ng araw ng paghatid',ans:T=>T.orders.reduce((a,r)=>a+dd(r[1],r[2]),0)/T.orders.length,tol:0.01,hint:'Gumawa ng helper column ng araw, tapos AVERAGE.',explain:'(4 + 2 + 7 + 1 + 6 + 5) ÷ 6.'},
   {q:'Ilang order ang inilagay sa buwan ng Disyembre (order_date)?',ans:T=>T.orders.filter(r=>r[1].slice(5,7)==='12').length,tol:0,hint:'Huwag bilangin ang Nobyembre.',explain:'Order 2, 3, 4 at 6.'},
   {q:'Ilang order ang inabot ng higit sa 5 araw?',ans:T=>T.orders.filter(r=>dd(r[1],r[2])>5).length,tol:0,hint:'Higit sa 5, hindi 5 mismo.',explain:'Order 3 (7 araw) at order 5 (6 araw). Ang order 6 ay eksaktong 5, kaya hindi kasama.'}]},
+
+{id:'LE9',tool:'excel',title:'VLOOKUP: hanapin ang presyo mula sa ibang table',
+ why:'Madalas ang isang file ay may **code lang** (SKU, branch ID, carrier) at ang detalye ay nasa ibang table. Ang lookup ang nagdudugtong sa dalawa. Ito ang Excel na bersyon ng JOIN sa SQL.',
+ steps:[
+  {h:'Ang hugis',p:'Apat na bahagi ang VLOOKUP: **ano ang hahanapin**, **saan hahanapin**, **aling column ang ibabalik**, at **eksakto ba o hindi**.',code:'=VLOOKUP(hinahanap, table, column_number, FALSE)\n=VLOOKUP(B2, price_list!A:C, 3, FALSE)'},
+  {h:'Ang FALSE sa dulo',p:'Ang [[FALSE]] ay nangangahulugang **eksaktong tugma**. Kapag nakalimutan mo ito, magbibigay ito ng mali o magulong sagot. Para sa ID at code, **palaging FALSE**.'},
+  {h:'Mga patibong',p:'1. Ang hinahanap ay laging nasa **unang column** ng table. Kung wala roon, hindi gagana ang VLOOKUP.\n2. Ang SKU na may extra space ("SKU-001 ") ay hindi mahahanap, kaya [[TRIM]] muna: [[VLOOKUP(TRIM(B2), ...)]].\n3. Kapag walang nakita, ang resulta ay [[#N/A]]. Gamitin ang [[IFERROR(..., "WALA")]] para maging malinis.\n4. Ang column number ay bilang ng column sa loob ng table na pinili mo, hindi sa buong sheet.'},
+  {h:'Gawin mo',p:'Kopyahin ang dalawang table sa dalawang sheet (products at orders). Gumawa ng helper column ng presyo sa orders.'}],
+ tables:[{name:'products',cols:['sku','product_name','price'],rows:LK_PROD},{name:'orders',cols:['order_id','sku','qty'],rows:LK_ORD}],
+ ex:[
+  {q:'Anong presyo ang ibabalik ng =VLOOKUP("SKU-004", products!A:C, 3, FALSE)?',ans:T=>lkPrice('SKU-004'),tol:0,hint:'Hanapin ang SKU-004 at tingnan ang ikatlong column.',explain:'Shampoo, 240.'},
+  {q:'Ano ang ibabalik ng =VLOOKUP(B4, products!A:C, 3, FALSE) para sa order 3 (SKU na " SKU-001", may space sa unahan) kung walang TRIM?',kind:'text',opts:['#N/A','280','0'],ans:()=>'#N/A',hint:'Hindi pareho ang " SKU-001" at "SKU-001" para sa Excel.',explain:'Kaya TRIM muna. Ito ang pinakamadalas na dahilan ng #N/A sa totoong trabaho.'},
+  {q:'Ilang order ang walang presyo sa products (matapos mag-TRIM)?',ans:T=>T.orders.filter(r=>lkPrice(r[1])===null).length,tol:0,hint:'SKU-009 at SKU-010 ang wala sa listahan.',explain:'Discontinued o mali ang SKU. Sa totoong data, ito ang itatanong mo sa may-ari ng data.'},
+  {q:'Kabuuang sales (qty × presyo) ng mga order na may presyo',ans:T=>sumBy(T.orders,r=>r[2]*lkPrice(r[1]),r=>lkPrice(r[1])!==null),tol:0,hint:'Gumawa ng helper column ng sales at isama lang ang may presyo. Ang IFERROR ay maaaring maging 0.',explain:'180 + 1250 + 560 + 900 + 990 + 480.'}]},
+
+{id:'LE10',tool:'excel',title:'XLOOKUP: ang mas bagong lookup',
+ why:'Ang XLOOKUP ay mas simple at mas ligtas kaysa VLOOKUP. Kung may Excel 365 o 2021 ka, ito ang dapat mong gamitin. Wala itong column number, kaya hindi ito nasisira kapag may nadagdag na column.',
+ steps:[
+  {h:'Ang hugis',p:'Tatlong kailangan: ang hahanapin, **kung saang column hahanapin**, at **kung saang column kukunin ang sagot**.',code:'=XLOOKUP(hinahanap, hanapan, ibabalik, kung_walang_nakita)\n=XLOOKUP(TRIM(B2), products!A:A, products!C:C, "WALA")'},
+  {h:'Mas magandang mga katangian',p:'1. Ang pang-apat na argumento ay ang ilalabas kapag walang nakita, kaya hindi mo na kailangan ng IFERROR.\n2. Default na itong **eksaktong tugma**, kaya hindi mo malilimutan ang FALSE.\n3. Puwede itong tumingin **pakaliwa**: ang column na hahanapan ay hindi kailangang nasa unahan.\n4. Hindi ito sensitibo sa laki ng letra ("sku-001" ay "SKU-001").'},
+  {h:'Hindi ito kasama sa lumang Excel',p:'Hindi available ang XLOOKUP sa Excel 2016 at 2019. Kung makakita ka ng error na [[#NAME?]], ibig sabihin lumang Excel ito. Gamitin ang VLOOKUP o INDEX/MATCH.'},
+  {h:'Gawin mo',p:'Gamitin ang parehong dalawang table at subukan ang XLOOKUP na may "WALA" bilang ikaapat na argumento.'}],
+ tables:[{name:'products',cols:['sku','product_name','price'],rows:LK_PROD},{name:'orders',cols:['order_id','sku','qty'],rows:LK_ORD}],
+ ex:[
+  {q:'Anong product_name ang ibabalik para sa order 5 (SKU "SKU-002 ", may space sa dulo, may TRIM)?',kind:'text',opts:LK_PROD.map(p=>p[1]),ans:()=>'Kape 3in1',hint:'Kapag natanggal ang space, SKU-002 na ito.',explain:'Kape 3in1.'},
+  {q:'Ilang order ang magbabalik ng "WALA" kung ang ikaapat na argumento ay "WALA"?',ans:T=>T.orders.filter(r=>lkPrice(r[1])===null).length,tol:0,hint:'Sa mga SKU na wala sa products.',explain:'SKU-009 at SKU-010.'},
+  {q:'Gusto mong hanapin ang SKU ng "Powerbank" (hahanapin ang product_name, ibabalik ang sku, na nasa kaliwa nito). Anong SKU ang lalabas?',kind:'text',opts:LK_PROD.map(p=>p[0]),ans:()=>'SKU-005',hint:'=XLOOKUP("Powerbank", products!B:B, products!A:A). Hindi ito kaya ng VLOOKUP.',explain:'Ito ang lakas ng XLOOKUP: tumitingin pakaliwa nang walang trick.'}]},
+
+{id:'LE11',tool:'excel',title:'INDEX at MATCH: ang kapalit ng XLOOKUP sa lumang Excel',
+ why:'Maraming kumpanya ang may lumang Excel o lumang file na gumagamit ng INDEX at MATCH. Kailangan mo itong mabasa, kahit XLOOKUP ang gagamitin mo.',
+ steps:[
+  {h:'Dalawang function na magkasama',p:'[[MATCH]] ay nagsasabi kung **pang-ilan** ang hinahanap sa listahan. [[INDEX]] ay kumukuha ng halaga sa **pang-ilang** posisyon ng isang column.',code:'=MATCH("SKU-004", A2:A7, 0)      → 4\n=INDEX(C2:C7, 4)                 → 240\n=INDEX(C2:C7, MATCH("SKU-004", A2:A7, 0))'},
+  {h:'Ang 0 sa MATCH',p:'Ang [[0]] ay **eksaktong tugma**, tulad ng FALSE sa VLOOKUP.'},
+  {h:'Bakit ito ginagamit',p:'Tulad ng XLOOKUP, hindi ito nasisira kapag may nadagdag na column, at puwede itong tumingin pakaliwa. Mas mahaba lang itong isulat.'}],
+ tables:[{name:'products',cols:['sku','product_name','price'],rows:LK_PROD}],
+ ex:[
+  {q:'Ano ang ibabalik ng =MATCH("SKU-004", A2:A7, 0) (A2:A7 ang column ng sku)?',ans:T=>T.products.findIndex(r=>r[0]==='SKU-004')+1,tol:0,hint:'Pang-ilan sa listahan ang SKU-004?',explain:'Pang-apat.'},
+  {q:'Ano ang ibabalik ng =INDEX(C2:C7, 5) (C2:C7 ang column ng price)?',ans:T=>T.products[4][2],tol:0,hint:'Ikalimang halaga ng price.',explain:'Powerbank, 1250.'},
+  {q:'Anong presyo ang ibabalik ng =INDEX(C2:C7, MATCH("SKU-006", A2:A7, 0))?',ans:T=>T.products.find(r=>r[0]==='SKU-006')[2],tol:0,hint:'Hanapin muna ang posisyon, tapos kunin ang presyo.',explain:'Keyboard, 990.'}]},
+
+{id:'LE12',tool:'excel',title:'Approximate match: tier ng komisyon',
+ why:'Hindi lahat ng lookup ay naghahanap ng eksaktong tugma. Kapag **bracket o tier** ang hinahanap (komisyon, buwis, discount, edad), ginagamit ang **approximate match**: hinahanap kung saang saklaw pumapasok ang numero.',
+ steps:[
+  {h:'Ang tier table',p:'Ang table ay may **minimum** ng bawat tier at dapat **nakaayos mula maliit hanggang malaki**. Ang benta na 3,400 ay pasok sa tier na 3,000 dahil ito ang pinakamalaking minimum na hindi lumalampas sa 3,400.'},
+  {h:'Sa VLOOKUP',p:'Ang [[TRUE]] sa dulo ang approximate:',code:'=VLOOKUP(sales, tiers!A:B, 2, TRUE)'},
+  {h:'Sa XLOOKUP',p:'Ang ikalimang argumento na [[-1]] ay nangangahulugang "ang pinakamalapit na mas maliit o pareho":',code:'=XLOOKUP(sales, tiers!A:A, tiers!B:B, 0, -1)'},
+  {h:'Mag-ingat',p:'Kapag hindi nakaayos ang tier table, **mali ang resulta nang walang error**. Ito ang pinakamapanganib na pagkakamali sa lookup, kaya palaging ayusin ang tier table mula maliit hanggang malaki.'}],
+ tables:[{name:'tiers',cols:['min_sales','rate_pct'],rows:TIERS},{name:'orders',cols:['order_id','sales'],rows:[[1,450],[2,1000],[3,2999],[4,3000],[5,4999],[6,5000],[7,12000]]}],
+ ex:[
+  {q:'Anong rate_pct ang makukuha ng order 2 (sales na eksaktong 1,000)?',ans:T=>tierRate(T.orders[1][1]),tol:0,hint:'Ang 1,000 ay pareho sa minimum ng tier.',explain:'Sakop ng tier ang "pareho o mas malaki", kaya 2.'},
+  {q:'Anong rate_pct ang makukuha ng order 3 (sales na 2,999)?',ans:T=>tierRate(T.orders[2][1]),tol:0,hint:'Isang piso na lang bago ang 3,000.',explain:'Nasa tier na 1,000 pa lang, kaya 2.'},
+  {q:'Ilang order ang nasa 5% tier?',ans:T=>T.orders.filter(r=>tierRate(r[1])===5).length,tol:0,hint:'5,000 pataas.',explain:'Order 6 at 7.'},
+  {q:'Kabuuang komisyon (sales × rate_pct ÷ 100) ng lahat ng order',ans:T=>r2(T.orders.reduce((a,r)=>a+r[1]*tierRate(r[1])/100,0)),tol:0.01,hint:'Kuwentahin ang bawat order, tapos i-sum.',explain:'4.5 + 20 + 59.98 + 90 + 149.97 + 250 + 600 = 1174.45.'}]},
 
 {id:'LE8',tool:'excel',title:'Buong proseso: mini Kabanata 1',
  why:'Pagsamahin ang lahat ng natutunan mo sa maliit na bersyon ng totoong gawain sa Kuwento 1: **tanggalin ang duplicate, linisin ang branch, gawing numero ang presyo, kuwentahin ang net, at i-pivot.**',
@@ -2746,6 +2867,19 @@ const LESSONS=[
   {q:'Ilang magkakaibang branch pagkatapos ng str.strip().str.title()?',ans:T=>new Set(T.df.map(r=>nrm(r[1]))).size,tol:0,hint:'Makati, Cebu, Davao.',explain:'Tatlo.'},
   {q:"Ano ang df['net'].sum() pagkatapos ng lahat ng hakbang?",ans:()=>r2(messClean().reduce((a,r)=>a+r.net,0)),tol:0.01,hint:'Dapat kapareho ng sagot mo sa Aralin 8 ng Excel.',explain:'Kapag magkapareho ang sagot sa Excel at Python, doon mo masisiguro na tama ang paglilinis. Ito ang ginagawa ng tie-out sa mga kuwento.'}]},
 
+{id:'LP4',tool:'python',title:'merge: pagdugtungin ang dalawang table (lookup sa pandas)',
+ why:'Ang [[merge]] ng pandas ay ang parehong ideya ng VLOOKUP, XLOOKUP at SQL JOIN. Isang beses mo itong isusulat para sa libu-libong row, at hindi mo na kailangang mag-drag ng formula.',
+ steps:[
+  {h:'Ang merge',p:'',code:"m = orders.merge(products, on='sku', how='left')"},
+  {h:'Ang how',p:'[[how=\'inner\']]: tugma lang sa dalawa. [[how=\'left\']]: **lahat ng orders**, at NaN ang presyo kung walang katugma (parang XLOOKUP na walang nakita). Para sa lookup, [[left]] ang karaniwan.'},
+  {h:'Hanapin ang walang katugma',p:'',code:"m['price'].isna().sum()                  # ilan ang walang presyo\nm[m['price'].isna()]                     # ipakita sila"},
+  {h:'Linisin muna ang susi',p:'Kung may extra space ang sku, linisin muna, tulad ng TRIM:',code:"orders['sku'] = orders['sku'].str.strip()"}],
+ tables:[{name:'orders',cols:['order_id','sku','qty'],rows:[[1,'SKU-003',4],[2,'SKU-005',1],[3,'SKU-001',2],[4,'SKU-009',3],[5,'SKU-002',6],[6,'SKU-006',1],[7,'SKU-004',2],[8,'SKU-010',1]]},{name:'products',cols:['sku','product_name','price'],rows:LK_PROD}],
+ ex:[
+  {q:"Ilang row ang makukuha ng orders.merge(products, on='sku') (inner, default)?",ans:T=>T.orders.filter(r=>lkPrice(r[1])!==null).length,tol:0,hint:'Mga order lang na may katugmang SKU sa products.',explain:'Anim. Nawala ang dalawang order na walang katugma.'},
+  {q:"Ilan ang walang presyo sa m['price'].isna().sum() kung how='left'?",ans:T=>T.orders.filter(r=>lkPrice(r[1])===null).length,tol:0,hint:'Sa left merge, nananatili ang lahat ng order.',explain:'Dalawa: SKU-009 at SKU-010.'},
+  {q:"Ano ang (m['qty'] * m['price']).sum() (left merge; ang NaN ay hindi binibilang)?",ans:T=>sumBy(T.orders,r=>r[2]*lkPrice(r[1]),r=>lkPrice(r[1])!==null),tol:0,hint:'Kapareho ito ng sagot sa Excel na aralin.',explain:'4,360. Kung pareho ang sagot ng Excel at Python, tama ang lookup mo.'}]},
+
 /* ================= POWER BI ================= */
 {id:'LB1',tool:'powerbi',title:'Data model at relationship',
  why:'Sa Power BI, hindi ka gagawa ng isang malaking table. Maraming maliit na table ang **dinudugtong sa model**, at ang model ang nagpapagana sa lahat ng chart.',
@@ -2785,7 +2919,7 @@ const LESSONS=[
   {q:'YoY % ng Nobyembre',ans:T=>{const a=T.Sales.find(r=>r[0]==='Nob'&&r[1]===2025)[2],b=T.Sales.find(r=>r[0]==='Nob'&&r[1]===2026)[2];return (b-a)/a*100;},tol:0.01,hint:'Parehong halaga ang dalawang taon.',explain:'0%, walang pagbabago.'},
   {q:'Kabuuang Okt hanggang Dis 2026',ans:T=>sumBy(T.Sales,r=>r[2],r=>r[1]===2026),tol:0,hint:'Idagdag ang tatlong 2026.',explain:'9200 + 9500 + 15000.'}]}
 ];
-const LEXTRA={"LS1": ["SELECT * FROM products;", ["SELECT * FROM products WHERE category='Beauty' AND price>100;", "SELECT name FROM products ORDER BY price DESC LIMIT 1;", "SELECT COUNT(*) FROM products WHERE price BETWEEN 100 AND 500;"]], "LS2": ["SELECT branch, SUM(net_sales) AS total\nFROM sales\nGROUP BY branch;", ["SELECT branch, SUM(net_sales) AS total FROM sales GROUP BY branch;", "SELECT branch, SUM(net_sales) AS total FROM sales GROUP BY branch HAVING SUM(net_sales) > 10000;", "SELECT category, COUNT(*) FROM sales GROUP BY category;"]], "LS3": ["SELECT c.name, o.amount\nFROM orders o\nJOIN customers c ON c.customer_id = o.customer_id;", ["SELECT COUNT(*) FROM orders o JOIN customers c ON c.customer_id = o.customer_id;", "SELECT COUNT(*) FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE o.order_id IS NULL;", "SELECT SUM(o.amount) FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.city = 'Cebu';"]], "LS4": ["SELECT order_id, amount,\n  CASE WHEN amount >= 1000 THEN 'Malaki' ELSE 'Maliit' END AS size\nFROM orders;", ["SELECT COUNT(*) FROM orders WHERE amount >= 1000;", "SELECT COUNT(*) FROM orders WHERE amount > (SELECT AVG(amount) FROM orders);", "WITH t AS (SELECT customer_id, SUM(amount) AS total FROM orders GROUP BY customer_id)\nSELECT c.name FROM t JOIN customers c ON c.customer_id = t.customer_id ORDER BY total DESC LIMIT 1;"]], "LP1": ["df.head()", ["df[df.qty > 3].shape[0]", "df['net_sales'].sum()", "df.sort_values('net_sales', ascending=False).iloc[0]['branch']"]], "LP2": ["df.groupby('branch')['net_sales'].sum()", ["df.groupby('branch')['net_sales'].sum()", "(df['status'] == 'Completed').mean() * 100", "df[(df.branch == 'Makati') & (df.status == 'Completed')]['net_sales'].sum()"]], "LP3": ["df.head(15)", ["df = df.drop_duplicates()\ndf.shape[0]", "df['branch'].str.strip().str.title().nunique()", "df = df.drop_duplicates()\ndf['branch'] = df['branch'].str.strip().str.title()\ndf['price'] = (df['unit_price'].astype(str).str.replace('PHP','').str.replace('₱','').str.replace(',','').astype(float))\ndf['net'] = df.qty * df.price * (1 - df.discount_pct/100)\ndf['net'].sum()"]]};
+const LEXTRA={'LP4':["m = orders.merge(products, on='sku', how='left')\nm.head(10)",["len(orders.merge(products, on='sku'))","m = orders.merge(products, on='sku', how='left')\nm['price'].isna().sum()","m = orders.merge(products, on='sku', how='left')\n(m['qty'] * m['price']).sum()"]],"LS1": ["SELECT * FROM products;", ["SELECT * FROM products WHERE category='Beauty' AND price>100;", "SELECT name FROM products ORDER BY price DESC LIMIT 1;", "SELECT COUNT(*) FROM products WHERE price BETWEEN 100 AND 500;"]], "LS2": ["SELECT branch, SUM(net_sales) AS total\nFROM sales\nGROUP BY branch;", ["SELECT branch, SUM(net_sales) AS total FROM sales GROUP BY branch;", "SELECT branch, SUM(net_sales) AS total FROM sales GROUP BY branch HAVING SUM(net_sales) > 10000;", "SELECT category, COUNT(*) FROM sales GROUP BY category;"]], "LS3": ["SELECT c.name, o.amount\nFROM orders o\nJOIN customers c ON c.customer_id = o.customer_id;", ["SELECT COUNT(*) FROM orders o JOIN customers c ON c.customer_id = o.customer_id;", "SELECT COUNT(*) FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE o.order_id IS NULL;", "SELECT SUM(o.amount) FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.city = 'Cebu';"]], "LS4": ["SELECT order_id, amount,\n  CASE WHEN amount >= 1000 THEN 'Malaki' ELSE 'Maliit' END AS size\nFROM orders;", ["SELECT COUNT(*) FROM orders WHERE amount >= 1000;", "SELECT COUNT(*) FROM orders WHERE amount > (SELECT AVG(amount) FROM orders);", "WITH t AS (SELECT customer_id, SUM(amount) AS total FROM orders GROUP BY customer_id)\nSELECT c.name FROM t JOIN customers c ON c.customer_id = t.customer_id ORDER BY total DESC LIMIT 1;"]], "LP1": ["df.head()", ["df[df.qty > 3].shape[0]", "df['net_sales'].sum()", "df.sort_values('net_sales', ascending=False).iloc[0]['branch']"]], "LP2": ["df.groupby('branch')['net_sales'].sum()", ["df.groupby('branch')['net_sales'].sum()", "(df['status'] == 'Completed').mean() * 100", "df[(df.branch == 'Makati') & (df.status == 'Completed')]['net_sales'].sum()"]], "LP3": ["df.head(15)", ["df = df.drop_duplicates()\ndf.shape[0]", "df['branch'].str.strip().str.title().nunique()", "df = df.drop_duplicates()\ndf['branch'] = df['branch'].str.strip().str.title()\ndf['price'] = (df['unit_price'].astype(str).str.replace('PHP','').str.replace('₱','').str.replace(',','').astype(float))\ndf['net'] = df.qty * df.price * (1 - df.discount_pct/100)\ndf['net'].sum()"]]};
 LESSONS.forEach(l=>{const x=LEXTRA[l.id];if(x){l.starter=x[0];l.ex.forEach((e,i)=>e.sol=x[1][i]);}});
 /* ===== Sarili kong Dataset: CSV parsing, profiling, auto task generation ===== */
 const NUMUNIT=/^\s*-?\d+(\.\d+)?\s*(m|meters?|metres?|km|cm|ft)\s*$/i;
@@ -2964,7 +3098,7 @@ const getData=id=>DATA[id]||(DATA[id]=buildData(id,S.seed));
 const totalXP=()=>Object.values(S.done).reduce((a,d)=>a+d.xp,0);
 const doneCount=()=>Object.keys(S.done).length;
 const storyDone=st=>st.ids.every(i=>S.done[i]);
-const storyOpen=st=>{const i=LIVE.indexOf(st);return i<=0||storyDone(LIVE[i-1]);};
+const storyOpen=st=>{const i=LIVE.indexOf(st);return i<=0||storyDone(LIVE[i-1])||st.ids.some(x=>S.done[x]);};
 const locked=m=>m.id==='M12'?Object.keys(S.done).filter(k=>k!=='M12').length<8:(m.story?!storyOpen(storyOf(m)):false);
 const penalty=m=>Math.round(m.xp*.1)*(S.hints[m.id]||0);
 
@@ -3005,7 +3139,7 @@ function lessonHTML(l){
   const tr=lessonTruth(l),res=S.lres[l.id]||{},ans=S.lans[l.id]||{},done=!!S.lessons[l.id];
   const li=LESSONS.indexOf(l),next=LESSONS[li+1];
   const steps=l.steps.map((s,i)=>`<div class="lstep"><h4><span class="sn">${i+1}</span>${esc(s.h)}</h4>${s.p?s.p.split('\n').map(x=>`<p>${fmt(x)}</p>`).join(''):''}${s.code?`<pre class="sol">${esc(s.code)}</pre>`:''}</div>`).join('');
-  const tbls=l.tables.map((t,i)=>`<div class="file"><div class="file-h"><span class="nm">${esc(t.name)}</span><span class="sz">${t.rows.length} row</span>${l.tool==='excel'?`<button class="btn sm" data-act="lcopy" data-i="${i}">Kopyahin para sa Excel</button>`:`<button class="btn sm" data-act="lcopy" data-i="${i}">Kopyahin ang table</button>`}</div>${tableHTML(t.cols,t.rows,false)}</div>`).join('');
+  const tbls=l.tables.map((t,i)=>`<div class="file"><div class="file-h"><span class="nm">${esc(t.name)}</span><span class="sz">${t.rows.length} row</span>${l.tool==='excel'?`<button class="btn sm" data-act="ldl" data-i="${i}">I-download ang CSV</button><button class="btn sm" data-act="lcopy" data-i="${i}">Kopyahin para sa Excel</button>`:`<button class="btn sm" data-act="ldl" data-i="${i}">I-download ang CSV</button><button class="btn sm" data-act="lcopy" data-i="${i}">Kopyahin ang table</button>`}</div>${tableHTML(t.cols,t.rows,false)}</div>`).join('');
   const qs=l.ex.map((e,i)=>{
     const ok=res[i],mark=ok===undefined?'':ok?'✓ Tama':'✗ Hindi pa';
     const inp=e.kind==='text'?`<select id="lx${i}"><option value="">Pumili…</option>${e.opts.map(o=>`<option${ans[i]===o?' selected':''}>${esc(o)}</option>`).join('')}</select>`:`<input id="lx${i}" inputmode="decimal" autocomplete="off" value="${esc(ans[i]||'')}" placeholder="numero">`;
@@ -3015,7 +3149,7 @@ function lessonHTML(l){
   <section class="panel"><h3>Paano gawin</h3>${steps}</section>
   <section class="panel"><h3>Data para sa pagsasanay<small>maliit na sample</small></h3>${tbls}</section>
   ${con}
-  <section class="panel" id="lreport"><h3>Subukan mo</h3><div class="qs">${qs}</div><div class="sub-row"><button class="btn pri" data-act="lcheck">I-check ang mga sagot</button>${done?'<span class="msg good">Natapos mo ang araling ito.</span>':''}${done&&next?`<button class="btn" data-act="lesson" data-l="${next.id}">Susunod na aralin: ${esc(next.title)}</button>`:''}</div></section>`;
+  <section class="panel" id="lreport"><h3>Subukan mo</h3><div class="qs">${qs}</div><div class="sub-row"><button class="btn pri" data-act="lcheck">I-check ang mga sagot</button>${(done||Object.keys(S.lres[l.id]||{}).length)?`<button class="btn sm${confirmKey==='lr:'+l.id?' warn':''}" data-act="lreset">${confirmKey==='lr:'+l.id?'Sigurado ka ba? I-click ulit':'I-reset ang araling ito'}</button>`:''}${done?'<span class="msg good">Natapos mo ang araling ito.</span>':''}${done&&next?`<button class="btn" data-act="lesson" data-l="${next.id}">Susunod na aralin: ${esc(next.title)}</button>`:''}</div></section>`;
 }
 function lessonCheck(){
   const l=LESSONS.find(x=>x.id===S.lesson);if(!l)return;
@@ -3031,6 +3165,11 @@ function lessonCheck(){
   const r=document.getElementById('lreport');if(r)r.scrollIntoView({block:'nearest'});
 }
 function openLesson(id){S.sel=null;S.lesson=id;S.tab='kuwento';confirmKey=null;save();render();window.scrollTo({top:0,behavior:'auto'});}
+async function lessonDownload(i){
+  const l=LESSONS.find(x=>x.id===S.lesson),t=l.tables[i],fn=t.name+'.csv',blob=new Blob(['\uFEFF'+toCSV(t.cols,t.rows)],{type:'text/csv'});
+  if(DL){try{await DL.save({filename:fn,data:blob});toast('Na-save: '+fn);}catch(e){if(e&&e.code==='declined')return;toast('Hindi na-save. Subukan ang "Kopyahin".');}return;}
+  try{const u=URL.createObjectURL(blob),x=document.createElement('a');x.href=u;x.download=fn;document.body.appendChild(x);x.click();x.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);}catch(e){toast('Hindi available ang download dito. Gamitin ang "Kopyahin".');}
+}
 async function lessonCopy(i){
   const l=LESSONS.find(x=>x.id===S.lesson),t=l.tables[i];
   const tsv=[t.cols.join('\t')].concat(t.rows.map(r=>r.join('\t'))).join('\n');
@@ -3045,7 +3184,7 @@ function renderBoard(){
   const curSt=(LIVE.find(x=>storyOpen(x)&&!storyDone(x))||LIVE[LIVE.length-1]).id;
   const isOpen=st=>S.openSt&&S.openSt[st.id]!==undefined?S.openSt[st.id]:st.id===curSt;
   const stories=LIVE.map(st=>{const op=storyOpen(st),prev=LIVE[LIVE.indexOf(st)-1],nd=st.ids.filter(i=>S.done[i]).length,o=isOpen(st);
-    return `<section class="lv story${op?'':' lockedst'}${o?' open':''}" style="--lc:var(${st.color})"><button class="sthead" data-act="tog" data-s="${st.id}" aria-expanded="${o}"><span class="chev" aria-hidden="true"></span><span class="stt"><b>${esc(st.label)}</b><small>${op?esc(st.sub):'Tapusin muna ang '+esc(prev.label.split(' · ')[0])+' para ma-unlock ito.'}</small></span><span class="cnt">${op?nd+' / '+st.ids.length:'naka-lock'}</span></button>${o?`<div class="cards">${st.ids.map(i=>card(M(i))).join('')}</div>`:''}</section>`;}).join('');
+    return `<section class="lv story${op?'':' lockedst'}${o?' open':''}" style="--lc:var(${st.color})"><button class="sthead" data-act="tog" data-s="${st.id}" aria-expanded="${o}"><span class="chev" aria-hidden="true"></span><span class="stt"><b>${esc(st.label)}</b><small>${op?esc(st.sub):'Tapusin muna ang '+esc(prev.label.split(' · ')[0])+' para ma-unlock ito.'}</small></span><span class="cnt">${op?nd+' / '+st.ids.length:'naka-lock'}</span></button>${o?`<div class="cards">${st.ids.map(i=>card(M(i))).join('')}</div>${nd?`<div class="strow"><button class="btn sm${confirmKey==='rs:'+st.id?' warn':''}" data-act="rstory" data-s="${st.id}">${confirmKey==='rs:'+st.id?'Sigurado? Mabubura ang '+nd+' tapos na kabanata. I-click ulit':'Ulitin ang kuwentong ito'}</button></div>`:''}`:''}</section>`;}).join('');
   const soon=!STORIES.some(st=>st.soon)?'':`<div class="sect">Paparating</div>`+STORIES.filter(st=>st.soon).map(st=>`<div class="soon"><span class="sn">${st.n}</span><span class="ct"><b>${esc(st.label.split(' · ')[1])}</b><span class="meta">${esc(st.ind)} · ${esc(st.sub)}</span></span><span class="st">paparating</span></div>`).join('');
   const practice=LEVELS.map(l=>{const ms=MISSIONS.filter(m=>m.lvl===l.id);return `<section class="lv" style="--lc:var(${l.color})"><h2>${l.label}</h2><p>${esc(l.sub)}</p><div class="cards">${ms.map(card).join('')}</div></section>`;}).join('');
   const tabs=[['kuwento','Mga Kuwento'],['practice','Extra Practice'],['custom','Sarili kong Data']];
@@ -3121,6 +3260,11 @@ function debriefHTML(m){
    ${next?`<div class="sub-row"><button class="btn pri" data-act="open" data-m="${next.id}">Susunod: ${labelOf(next)}, ${esc(next.title)}</button></div>`:'<div class="sub-row"><span class="msg good">Natapos mo na ang lahat ng mission. Magaling.</span></div>'}</section>`;
 }
 
+function chapResetHTML(m){
+  const d=S.done[m.id];if(!d&&!(S.ans[m.id]&&Object.keys(S.ans[m.id]).length)&&!S.hints[m.id])return '';
+  const k='rc:'+m.id,c=confirmKey===k;
+  return `<section class="panel resetrow"><p class="note" style="margin:0 0 8px">${d&&d.skipped?'Nilaktawan mo ang kabanatang ito at ipinakita ang solusyon. ':''}Gusto mo bang ulitin ang kabanatang ito mula sa simula? Ang kabanatang ito lang ang mabubura, hindi ang iba.</p><button class="btn sm${c?' warn':''}" data-act="rchap">${c?'Sigurado ka ba? I-click ulit':(d&&d.skipped?'Subukan ulit ito (burahin ang solusyon)':'Ulitin ang kabanatang ito')}</button></section>`;
+}
 function renderMain(){
   const m=M(S.sel),el=$('#main');
   if(S.sel==='CUSTOM'){el.innerHTML=renderCustom();if($('#code'))prepWorkspace(CUSTOM_M,false);return;}
@@ -3137,7 +3281,7 @@ function renderMain(){
   const d=getData(m.id);
   el.innerHTML=`<article class="ticket tool-${m.tool}"><div class="t-head"><div class="t-id"><span>${m.ticket}</span><span class="tag pri-${m.pri}">${m.pri} na priority</span><span class="tag tool">${TOOLNAME[m.tool]}</span><span class="tag">${esc(m.ind)}</span><span class="tag">${m.xp} XP</span></div><h2>${esc(m.title)}</h2><div class="t-meta"><span>Mula kay <b>${esc(m.from)}</b>, ${esc(m.role)}</span><span>${esc(m.co)}</span><span>${m.story?'Kuwento '+storyOf(m).n+' · Kabanata '+m.no+' ng 4':'Extra Practice '+m.no}</span></div></div><div class="perf"></div><div class="brief">${m.brief.map(p=>`<p>${fmt(p)}</p>`).join('')}<div class="chips" aria-label="Mga gagamitin">${m.tools.map(t=>`<span class="chip">${esc(t)}</span>`).join('')}</div></div></article>
   <section class="panel"><h3>Mga file ng mission<small>bagong random na data bawat shift</small></h3><p class="note" style="margin:0 0 4px">${m.tool==='excel'||m.tool==='powerbi'?'Buksan ang CSV sa '+(m.tool==='excel'?'Excel':'Power BI Desktop (Get Data → Text/CSV)')+'. Kung hindi gumagana ang download, i-click ang "Kopyahin ang CSV", i-paste sa Notepad, at i-save na [[.csv]].':'Nasa console na ang mga file. Puwede mo rin silang i-download para sa sarili mong tools.'}</p>${filesHTML(m,d)}</section>
-  ${wsHTML(m,d)}${reportHTML(m,d)}${hintsHTML(m)}${debriefHTML(m)}`;
+  ${wsHTML(m,d)}${reportHTML(m,d)}${hintsHTML(m)}${debriefHTML(m)}${chapResetHTML(m)}`;
   if($('#code'))prepWorkspace(m,false);
 }
 
@@ -3164,6 +3308,30 @@ function newShift(){
   S.seed=Math.floor(Math.random()*2147483647);DATA=DATA.CUSTOM?{CUSTOM:DATA.CUSTOM}:{};WS=null;
   for(const m of ALLM)if(!S.done[m.id]){delete S.ans[m.id];delete S.res[m.id];}
   save();render();toast('Bagong shift. Bagong data ang mga mission na hindi mo pa natatapos.');
+}
+const clearM=id=>{for(const k of ['done','hints','ans','res','tries','code','check'])if(S[k])delete S[k][id];};
+let RP=null;
+function resetItems(){return LIVE.map(st=>({k:'s:'+st.id,label:st.label,ids:st.ids})).concat([{k:'practice',label:'Extra Practice',ids:MISSIONS.map(m=>m.id)}]);}
+function rpanelHTML(){
+  if(!RP)return '';
+  const items=resetItems(),n=Object.keys(RP.sel).filter(k=>RP.sel[k]).length;
+  return `<div class="rp-back" data-act="rp-close"><div class="rp" role="dialog" aria-label="Burahin ang progress"><h3>Burahin ang progress</h3><p class="note" style="margin:0 0 10px">Piliin lang ang gusto mong ulitin. Ang <b>Tutorial</b> ay hindi kasama dito. May sariling reset button ang bawat aralin.</p><div class="rp-list">${items.map(it=>{const nd=it.ids.filter(i=>S.done[i]).length;return `<button class="rp-it${RP.sel[it.k]?' on':''}" data-act="rp-pick" data-k="${it.k}" aria-pressed="${!!RP.sel[it.k]}"><span class="bx">${RP.sel[it.k]?'✓':''}</span><span class="rl">${esc(it.label)}</span><span class="rc">${nd} / ${it.ids.length} tapos</span></button>`;}).join('')}</div><div class="sub-row"><button class="btn sm" data-act="rp-backup">I-save ang backup muna</button><label class="btn sm" style="cursor:pointer">Ibalik mula sa backup<input type="file" accept=".json,application/json" id="bkfile" hidden></label></div><div class="sub-row"><button class="btn sm" data-act="rp-all">Piliin lahat</button><button class="btn sm" data-act="rp-none">Alisin ang pili</button></div><div class="sub-row"><button class="btn${n?' pri':''}" data-act="rp-go"${n?'':' disabled'}>${confirmKey==='rp'?'Sigurado ka ba? I-click ulit':'Burahin ang napili ('+n+')'}</button><button class="btn" data-act="rp-close">Kanselahin</button></div></div></div>`;
+}
+function backupSave(){
+  try{const blob=new Blob([JSON.stringify(S)],{type:'application/json'});
+  const fn='junior-analyst-backup.json';
+  if(DL){DL.save({filename:fn,data:blob}).then(()=>toast('Na-save ang backup.')).catch(e=>{if(!(e&&e.code==='declined'))toast('Hindi na-save ang backup.');});return;}
+  const u=URL.createObjectURL(blob),x=document.createElement('a');x.href=u;x.download=fn;document.body.appendChild(x);x.click();x.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('Na-download ang backup.');}
+  catch(e){toast('Hindi available ang download dito.');}
+}
+function backupLoad(file){
+  const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);if(!o||!o.seed||!o.done)throw 0;S=Object.assign(S,o);DATA={};WS=null;RP=null;paintRP();save();render();toast('Naibalik ang progress mula sa backup.');}catch(e){toast('Hindi tamang backup file.');}};r.readAsText(file);
+}
+function paintRP(){let el=document.getElementById('rpanel');if(!el){el=document.createElement('div');el.id='rpanel';document.body.appendChild(el);}el.innerHTML=rpanelHTML();}
+function resetKeys(keys){
+  const items=resetItems();let c=0;
+  for(const it of items)if(keys.includes(it.k))for(const id of it.ids){if(S.done[id])c++;clearM(id);}
+  S.sel=null;WS=null;confirmKey=null;save();render();toast(c?'Nabura ang '+c+' tapos na kabanata.':'Nabura ang napili.');
 }
 function resetAll(){S={seed:Math.floor(Math.random()*2147483647),done:{},hints:{},ans:{},res:{},tries:{},code:{},check:{},sel:null,tab:'kuwento'};DATA={};WS=null;confirmKey=null;save();render();toast('Nabura ang progress.');}
 
@@ -3193,12 +3361,23 @@ document.addEventListener('click',e=>{
     confirmKey=null;S.done[m.id]={xp:0,skipped:true,hints:S.hints[m.id]||0,tries:S.tries[m.id]||0};save();render();const el=$('#debrief');if(el)el.scrollIntoView({block:'start'});
   }
   else if(a==='shift')newShift();
-  else if(a==='reset'){if(confirmKey!=='reset'){confirmKey='reset';t.textContent='Sigurado? I-click ulit';t.classList.add('warn');setTimeout(()=>{confirmKey=null;t.textContent='Burahin ang progress';t.classList.remove('warn');},3500);}else resetAll();}
+  else if(a==='reset'){RP={sel:{}};confirmKey=null;paintRP();}
+  else if(a==='rp-backup')backupSave();
+  else if(a==='rp-close'){if(t.classList.contains('rp-back')&&e.target!==t)return;RP=null;confirmKey=null;paintRP();}
+  else if(a==='rp-pick'){RP.sel[t.dataset.k]=!RP.sel[t.dataset.k];confirmKey=null;paintRP();}
+  else if(a==='rp-all'){resetItems().forEach(i=>RP.sel[i.k]=true);confirmKey=null;paintRP();}
+  else if(a==='rp-none'){RP.sel={};confirmKey=null;paintRP();}
+  else if(a==='rp-go'){if(confirmKey!=='rp'){confirmKey='rp';paintRP();setTimeout(()=>{if(confirmKey==='rp'){confirmKey=null;paintRP();}},4000);}else{const ks=Object.keys(RP.sel).filter(k=>RP.sel[k]);RP=null;paintRP();resetKeys(ks);}}
+  else if(a==='rstory'){const k='rs:'+t.dataset.s;if(confirmKey!==k){confirmKey=k;renderBoard();setTimeout(()=>{if(confirmKey===k){confirmKey=null;renderBoard();}},4000);}else{confirmKey=null;resetKeys(['s:'+t.dataset.s]);}}
+  else if(a==='rchap'){const k='rc:'+S.sel;if(confirmKey!==k){confirmKey=k;renderMain();}else{const id=S.sel;confirmKey=null;clearM(id);WS=null;save();render();window.scrollTo({top:0});toast('Nabura ang kabanata. Puwede mo na itong subukan ulit.');}}
+  else if(a==='lreset'){const id=S.lesson;if(confirmKey!=='lr:'+id){confirmKey='lr:'+id;renderMain();}else{confirmKey=null;if(S.lessons)delete S.lessons[id];if(S.lres)delete S.lres[id];if(S.lans)delete S.lans[id];delete S.code['L:'+id];save();render();window.scrollTo({top:0});toast('Nabura ang aralin.');}}
+  else if(a==='reset_old'){if(confirmKey!=='reset'){confirmKey='reset';t.textContent='Sigurado? I-click ulit';t.classList.add('warn');setTimeout(()=>{confirmKey=null;t.textContent='Burahin ang progress';t.classList.remove('warn');},3500);}else resetAll();}
   else if(a==='tog'&&t.dataset.s==='TUT'){S.openSt=S.openSt||{};const was=S.openSt.TUT!==undefined?S.openSt.TUT:!Object.keys(S.done).length;S.openSt.TUT=!was;save();renderBoard();}
   else if(a==='tog'){S.openSt=S.openSt||{};const st=LIVE.find(x=>x.id===t.dataset.s),cur=(LIVE.find(x=>storyOpen(x)&&!storyDone(x))||LIVE[LIVE.length-1]).id;const was=S.openSt[st.id]!==undefined?S.openSt[st.id]:st.id===cur;S.openSt[st.id]=!was;save();renderBoard();}
   else if(a==='tab'){S.tab=t.dataset.t;save();renderBoard();}
   else if(a==='lesson')openLesson(t.dataset.l);
   else if(a==='lcheck')lessonCheck();
+  else if(a==='ldl')lessonDownload(+t.dataset.i);
   else if(a==='lcopy')lessonCopy(+t.dataset.i);
   else if(a==='run')runCode();
   else if(a==='cfetch')fetchCustom();
@@ -3214,6 +3393,7 @@ document.addEventListener('input',e=>{
   else if(t.id==='code'){S.code[S.sel]=t.value;save();}
 });
 document.addEventListener('change',e=>{
+  if(e.target.id==='bkfile'&&e.target.files&&e.target.files[0]){backupLoad(e.target.files[0]);return;}
   const t=e.target;if(!S.sel)return;
   if(t.id==='cfile'&&t.files&&t.files[0]){readCustomFile(t.files[0]);return;}
   if(t.dataset&&t.dataset.q){(S.ans[S.sel]=S.ans[S.sel]||{})[t.dataset.q]=t.value;save();}
